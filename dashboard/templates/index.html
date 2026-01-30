@@ -1,0 +1,536 @@
+<!--
+File: dashboard/templates/index.html
+Purpose: Healing Dashboard UI. Visualizes healing events from `healing_history.json`.
+Key features:
+- Stats (total heals, success rate, time saved)
+- Recent events list shows old → new selector and page URL
+- Polls `/api/history` to update every 3s
+Notes:
+- Events are expected to be written by `HealablePage._log_healing`.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Auto-Heal Dashboard</title>
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800;900&display=swap"
+		rel="stylesheet">
+	<style>
+		:root {
+			--bg-light: #F8FAFC;
+			--card-bg: rgba(255, 255, 255, 0.9);
+			--accent-primary: #6366f1;
+			--accent-secondary: #8b5cf6;
+			--text-main: #0f172a;
+			--text-muted: #64748b;
+			--success: #22c55e;
+			--error: #ef4444;
+			--border-light: #e2e8f0;
+		}
+
+		* {
+			margin: 0;
+			padding: 0;
+			box-sizing: border-box;
+		}
+
+		body {
+			font-family: 'Inter', sans-serif;
+			background: var(--bg-light);
+			color: var(--text-main);
+			min-height: 100vh;
+			padding: 2rem;
+			position: relative;
+			overflow-x: hidden;
+		}
+
+		/* Premium Mesh Background */
+		body::before {
+			content: '';
+			position: fixed;
+			inset: 0;
+			pointer-events: none;
+			z-index: 0;
+			background:
+				radial-gradient(circle at 20% 10%, rgba(99, 102, 241, 0.08) 0%, transparent 50%),
+				radial-gradient(circle at 80% 20%, rgba(139, 92, 246, 0.08) 0%, transparent 50%),
+				radial-gradient(circle at 40% 80%, rgba(236, 72, 153, 0.06) 0%, transparent 50%);
+		}
+
+		body::after {
+			content: '';
+			position: fixed;
+			inset: 0;
+			pointer-events: none;
+			z-index: 0;
+			background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+			opacity: 0.03;
+		}
+
+		.container {
+			max-width: 1600px;
+			margin: 0 auto;
+			position: relative;
+			z-index: 1;
+		}
+
+		header {
+			margin-bottom: 3rem;
+			text-align: center;
+		}
+
+		h1 {
+			font-size: 4rem;
+			font-weight: 900;
+			background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+			-webkit-background-clip: text;
+			-webkit-text-fill-color: transparent;
+			background-clip: text;
+			margin-bottom: 0.5rem;
+			letter-spacing: -0.02em;
+		}
+
+		.subtitle {
+			color: var(--text-muted);
+			font-size: 1.1rem;
+			font-weight: 500;
+		}
+
+		/* Bento Grid Layout */
+		.stats-grid {
+			display: grid;
+			grid-template-columns: repeat(12, 1fr);
+			gap: 1.5rem;
+			margin-bottom: 3rem;
+		}
+
+		/* Glass Tile Effect */
+		.stat-card {
+			background: var(--card-bg);
+			backdrop-filter: blur(20px);
+			-webkit-backdrop-filter: blur(20px);
+			border: 1px solid var(--border-light);
+			padding: 2rem;
+			border-radius: 2.5rem;
+			box-shadow:
+				0 8px 32px 0 rgba(31, 38, 135, 0.05),
+				0 1px 3px 0 rgba(0, 0, 0, 0.02);
+			position: relative;
+			overflow: hidden;
+			transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+			grid-column: span 4;
+			animation: float 6s ease-in-out infinite;
+		}
+
+		.stat-card:nth-child(1) {
+			animation-delay: 0s;
+		}
+
+		.stat-card:nth-child(2) {
+			animation-delay: 0.5s;
+		}
+
+		.stat-card:nth-child(3) {
+			animation-delay: 1s;
+		}
+
+		/* Floating Animation */
+		@keyframes float {
+
+			0%,
+			100% {
+				transform: translateY(0px) rotateX(0deg) rotateY(0deg);
+			}
+
+			50% {
+				transform: translateY(-10px) rotateX(2deg) rotateY(1deg);
+			}
+		}
+
+		.stat-card::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: linear-gradient(135deg, rgba(255, 255, 255, 0.4) 0%, transparent 100%);
+			pointer-events: none;
+			z-index: 0;
+		}
+
+		.stat-card:hover {
+			transform: translateY(-8px) scale(1.02);
+			box-shadow:
+				0 20px 60px 0 rgba(31, 38, 135, 0.12),
+				0 4px 16px 0 rgba(0, 0, 0, 0.04);
+			border-color: rgba(99, 102, 241, 0.3);
+		}
+
+		.stat-card-content {
+			position: relative;
+			z-index: 1;
+		}
+
+		.stat-icon {
+			width: 3.5rem;
+			height: 3.5rem;
+			border-radius: 1.25rem;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			margin-bottom: 1.5rem;
+			font-size: 1.5rem;
+		}
+
+		.stat-card:nth-child(1) .stat-icon {
+			background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(99, 102, 241, 0.05));
+			color: var(--accent-primary);
+		}
+
+		.stat-card:nth-child(2) .stat-icon {
+			background: linear-gradient(135deg, rgba(34, 197, 94, 0.1), rgba(34, 197, 94, 0.05));
+			color: var(--success);
+		}
+
+		.stat-card:nth-child(3) .stat-icon {
+			background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(139, 92, 246, 0.05));
+			color: var(--accent-secondary);
+		}
+
+		.stat-value {
+			font-size: 3rem;
+			font-weight: 900;
+			color: var(--text-main);
+			margin-bottom: 0.5rem;
+			letter-spacing: -0.02em;
+		}
+
+		.stat-label {
+			color: var(--text-muted);
+			font-size: 0.75rem;
+			text-transform: uppercase;
+			letter-spacing: 0.1em;
+			font-weight: 700;
+		}
+
+		.section-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 2rem;
+		}
+
+		h2 {
+			font-size: 2.5rem;
+			font-weight: 900;
+			letter-spacing: -0.02em;
+		}
+
+		.last-updated {
+			color: var(--text-muted);
+			font-size: 0.9rem;
+			font-weight: 600;
+			padding: 0.5rem 1.25rem;
+			background: rgba(99, 102, 241, 0.05);
+			border-radius: 1rem;
+			border: 1px solid rgba(99, 102, 241, 0.1);
+		}
+
+		/* Event Cards */
+		.event-list {
+			display: grid;
+			gap: 1.5rem;
+		}
+
+		.event-card {
+			background: var(--card-bg);
+			backdrop-filter: blur(20px);
+			-webkit-backdrop-filter: blur(20px);
+			border: 1px solid var(--border-light);
+			border-radius: 2.5rem;
+			padding: 2rem;
+			position: relative;
+			overflow: hidden;
+			transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+			animation: fadeIn 0.5s ease forwards;
+		}
+
+		/* 3D Hover Effect */
+		.event-card:hover {
+			transform: translateY(-8px) scale(1.01);
+			box-shadow:
+				0 24px 80px rgba(31, 38, 135, 0.15),
+				0 8px 24px rgba(0, 0, 0, 0.06);
+			border-color: rgba(99, 102, 241, 0.3);
+		}
+
+		.event-card::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: linear-gradient(135deg, rgba(255, 255, 255, 0.4) 0%, transparent 100%);
+			pointer-events: none;
+			opacity: 0;
+			transition: opacity 0.3s ease;
+		}
+
+		.event-card:hover::before {
+			opacity: 1;
+		}
+
+		@keyframes fadeIn {
+			from {
+				opacity: 0;
+				transform: translateY(20px);
+			}
+
+			to {
+				opacity: 1;
+				transform: translateY(0);
+			}
+		}
+
+		.event-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 1.5rem;
+		}
+
+		.event-status {
+			padding: 0.5rem 1.25rem;
+			border-radius: 1.25rem;
+			font-size: 0.75rem;
+			font-weight: 800;
+			text-transform: uppercase;
+			letter-spacing: 0.05em;
+			box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+		}
+
+		.status-success {
+			background: linear-gradient(135deg, rgba(34, 197, 94, 0.15), rgba(34, 197, 94, 0.05));
+			color: var(--success);
+			border: 1px solid rgba(34, 197, 94, 0.2);
+		}
+
+		.status-failed {
+			background: linear-gradient(135deg, rgba(239, 68, 68, 0.15), rgba(239, 68, 68, 0.05));
+			color: var(--error);
+			border: 1px solid rgba(239, 68, 68, 0.2);
+		}
+
+		.event-time {
+			color: var(--text-muted);
+			font-size: 0.85rem;
+			font-weight: 600;
+		}
+
+		.selector-comparison {
+			display: flex;
+			align-items: center;
+			gap: 1.5rem;
+			background: rgba(15, 23, 42, 0.03);
+			padding: 1.5rem;
+			border-radius: 1.5rem;
+			font-family: 'Courier New', monospace;
+			font-size: 0.9rem;
+			border: 1px solid rgba(15, 23, 42, 0.05);
+		}
+
+		.old-selector {
+			color: var(--error);
+			text-decoration: line-through;
+			font-weight: 600;
+		}
+
+		.arrow {
+			color: var(--text-muted);
+			font-size: 1.5rem;
+		}
+
+		.new-selector {
+			color: var(--success);
+			font-weight: 700;
+		}
+
+		.url-info {
+			margin-top: 1rem;
+			font-size: 0.85rem;
+			color: var(--text-muted);
+			padding: 1rem 1.5rem;
+			background: rgba(99, 102, 241, 0.03);
+			border-radius: 1rem;
+			border: 1px dashed rgba(99, 102, 241, 0.15);
+			font-weight: 600;
+		}
+
+		.url-info code {
+			color: var(--accent-primary);
+			font-weight: 700;
+		}
+
+		.no-events {
+			text-align: center;
+			padding: 6rem 2rem;
+			color: var(--text-muted);
+			font-size: 1.2rem;
+			border: 2px dashed var(--border-light);
+			border-radius: 2.5rem;
+			background: var(--card-bg);
+			backdrop-filter: blur(20px);
+			-webkit-backdrop-filter: blur(20px);
+		}
+
+		.no-events-icon {
+			font-size: 4rem;
+			margin-bottom: 1rem;
+			opacity: 0.3;
+		}
+
+		.no-events-text {
+			font-weight: 600;
+			font-size: 1.5rem;
+			margin-bottom: 0.5rem;
+		}
+
+		.no-events-subtext {
+			font-size: 1rem;
+			opacity: 0.7;
+		}
+
+		/* Responsive */
+		@media (max-width: 768px) {
+			.stat-card {
+				grid-column: span 12;
+			}
+
+			h1 {
+				font-size: 2.5rem;
+			}
+
+			h2 {
+				font-size: 1.8rem;
+			}
+
+			.section-header {
+				flex-direction: column;
+				align-items: flex-start;
+				gap: 1rem;
+			}
+		}
+	</style>
+</head>
+
+<body>
+	<div class="container">
+		<header>
+			<h1>Healing Dashboard</h1>
+			<p class="subtitle">Real-time auto-healing intelligence & analytics</p>
+		</header>
+
+		<div class="stats-grid">
+			<div class="stat-card">
+				<div class="stat-card-content">
+					<div class="stat-icon">🔧</div>
+					<div class="stat-value" id="total-heals">0</div>
+					<div class="stat-label">Total Heal Events</div>
+				</div>
+			</div>
+			<div class="stat-card">
+				<div class="stat-card-content">
+					<div class="stat-icon">✓</div>
+					<div class="stat-value" id="success-rate">0%</div>
+					<div class="stat-label">Success Rate</div>
+				</div>
+			</div>
+			<div class="stat-card">
+				<div class="stat-card-content">
+					<div class="stat-icon">⚡</div>
+					<div class="stat-value" id="time-saved">0m</div>
+					<div class="stat-label">Time Saved</div>
+				</div>
+			</div>
+		</div>
+
+		<section>
+			<div class="section-header">
+				<h2>Recent Events</h2>
+				<div id="last-updated" class="last-updated">Ready</div>
+			</div>
+			<div id="event-container" class="event-list">
+				<div class="no-events">
+					<div class="no-events-icon">🔍</div>
+					<div class="no-events-text">No healing events recorded yet</div>
+					<div class="no-events-subtext">Run a test to see the magic happen!</div>
+				</div>
+			</div>
+		</section>
+	</div>
+
+	<script>
+		async function fetchHistory() {
+			// Fetch the persisted healing history from the dashboard API.
+			// Notes:
+			// - The server returns the contents of `healing_history.json`.
+			// - Polling every 3 seconds is sufficient for small demos; in production consider
+			//   switching to WebSocket/Server-Sent Events for real-time updates and reduced load.
+			try {
+				const response = await fetch('/api/history');
+				const data = await response.json();
+				updateUI(data);
+				document.getElementById('last-updated').innerText = 'Updated: ' + new Date().toLocaleTimeString();
+			} catch (err) {
+				console.error('Failed to fetch history:', err);
+			}
+		}
+
+		function updateUI(events) {
+			// Render statistics and the event list.
+			// Notes:
+			// - `events` is an array of heal events where each event contains timestamp, old_selector, new_selector, status, and url.
+			// - The `timeSaved` metric is a heuristic (currently: 5 minutes per success). Tweak or compute from durations for accuracy.
+			const container = document.getElementById('event-container');
+			const totalHeals = document.getElementById('total-heals');
+			const successRate = document.getElementById('success-rate');
+			const timeSaved = document.getElementById('time-saved');
+
+			if (!events || events.length === 0) return; // keep placeholder UI if no events
+
+			// Stats
+			totalHeals.innerText = events.length;
+			const successCount = events.filter(e => e.status === 'success').length;
+			successRate.innerText = Math.round((successCount / events.length) * 100) + '%';
+			// Simple heuristic for the demo: assume 5 minutes saved per successful heal
+			timeSaved.innerText = (successCount * 5) + 'm';
+
+			// Events: clear and re-render in reverse chronological order
+			container.innerHTML = '';
+			events.reverse().forEach(event => {
+				const card = document.createElement('div');
+				card.className = 'event-card';
+				card.innerHTML = `
+                    <div class="event-header">
+                        <span class="event-status status-${event.status}">${event.status}</span>
+                        <span class="event-time">${new Date(event.timestamp).toLocaleString()}</span>
+                    </div>
+                    <div class="selector-comparison">
+                        <span class="old-selector">${event.old_selector}</span>
+                        <span class="arrow">→</span>
+                        <span class="new-selector">${event.new_selector || 'NONE'}</span>
+                    </div>
+                    <div class="url-info">
+                        📍 Page: <code>${event.url}</code>
+                    </div>
+                `;
+				container.appendChild(card);
+			});
+		}
+
+		// Poll for updates
+		// TODO: Consider replacing polling with a push-based approach (SSE or WebSocket) for real-time dashboards.
+		setInterval(fetchHistory, 3000);
+		fetchHistory();
+	</script>
+</body>
+
+</html>

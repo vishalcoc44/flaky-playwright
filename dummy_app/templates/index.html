@@ -1,0 +1,459 @@
+<!--
+File: dummy_app/templates/index.html
+Purpose: Front-end for the Flaky Test Lab. Contains three scenario cards:
+  - Dynamic Identities: server-injected `dynamic_id` (varies every request)
+  - Late Arrival: a button appended after 2 seconds (`#delayed-btn`)
+  - The Phantom Clone: element replaced after 800ms to simulate stale references
+Notes:
+- The template relies on `{{ dynamic_id }}` injected by `server.py`.
+- Use this page to observe DOM mutations and timing issues for healer testing.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Flaky Test Lab</title>
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800;900&display=swap"
+		rel="stylesheet">
+	<style>
+		:root {
+			--bg-light: #F8FAFC;
+			--card-bg: rgba(255, 255, 255, 0.9);
+			--accent-primary: #6366f1;
+			--accent-secondary: #8b5cf6;
+			--accent-tertiary: #ec4899;
+			--text-main: #0f172a;
+			--text-muted: #64748b;
+			--success: #22c55e;
+			--error: #ef4444;
+			--warning: #f59e0b;
+			--border-light: #e2e8f0;
+		}
+
+		* {
+			margin: 0;
+			padding: 0;
+			box-sizing: border-box;
+		}
+
+		body {
+			font-family: 'Inter', sans-serif;
+			background: var(--bg-light);
+			color: var(--text-main);
+			min-height: 100vh;
+			padding: 4rem 2rem;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			position: relative;
+			overflow-x: hidden;
+		}
+
+		/* Premium Mesh Background */
+		body::before {
+			content: '';
+			position: fixed;
+			inset: 0;
+			pointer-events: none;
+			z-index: 0;
+			background:
+				radial-gradient(circle at 30% 20%, rgba(99, 102, 241, 0.08) 0%, transparent 50%),
+				radial-gradient(circle at 70% 60%, rgba(236, 72, 153, 0.08) 0%, transparent 50%),
+				radial-gradient(circle at 50% 90%, rgba(139, 92, 246, 0.06) 0%, transparent 50%);
+		}
+
+		body::after {
+			content: '';
+			position: fixed;
+			inset: 0;
+			pointer-events: none;
+			z-index: 0;
+			background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+			opacity: 0.03;
+		}
+
+		header {
+			text-align: center;
+			margin-bottom: 4rem;
+			max-width: 800px;
+			position: relative;
+			z-index: 1;
+		}
+
+		h1 {
+			font-size: 4.5rem;
+			background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary), var(--accent-tertiary));
+			-webkit-background-clip: text;
+			-webkit-text-fill-color: transparent;
+			background-clip: text;
+			font-weight: 900;
+			margin-bottom: 1rem;
+			letter-spacing: -0.03em;
+			line-height: 1.1;
+		}
+
+		.subtitle {
+			font-size: 1.15rem;
+			color: var(--text-muted);
+			line-height: 1.7;
+			font-weight: 500;
+			max-width: 600px;
+			margin: 0 auto;
+		}
+
+		/* Bento Grid Layout */
+		.scenarios-grid {
+			display: grid;
+			grid-template-columns: repeat(12, 1fr);
+			gap: 2rem;
+			width: 100%;
+			max-width: 1400px;
+			position: relative;
+			z-index: 1;
+		}
+
+		/* Glass Tile Scenario Cards */
+		.scenario-card {
+			background: var(--card-bg);
+			backdrop-filter: blur(20px);
+			-webkit-backdrop-filter: blur(20px);
+			border: 1px solid var(--border-light);
+			padding: 2.5rem;
+			border-radius: 2.5rem;
+			display: flex;
+			flex-direction: column;
+			gap: 1.5rem;
+			transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+			position: relative;
+			overflow: hidden;
+			grid-column: span 4;
+			box-shadow:
+				0 8px 32px 0 rgba(31, 38, 135, 0.05),
+				0 1px 3px 0 rgba(0, 0, 0, 0.02);
+		}
+
+		/* Floating Animation - Disabled for test stability */
+		/* Uncomment below for visual demos only
+		.scenario-card {
+			animation: float 6s ease-in-out infinite;
+		}
+
+		.scenario-card:nth-child(1) {
+			animation-delay: 0s;
+		}
+
+		.scenario-card:nth-child(2) {
+			animation-delay: 0.7s;
+		}
+
+		.scenario-card:nth-child(3) {
+			animation-delay: 1.4s;
+		}
+
+		@keyframes float {
+			0%, 100% {
+				transform: translateY(0px);
+			}
+			50% {
+				transform: translateY(-12px);
+			}
+		}
+		*/
+
+		/* Glassmorphism layer */
+		.scenario-card::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0%, transparent 100%);
+			pointer-events: none;
+			z-index: 0;
+		}
+
+		/* 3D Hover Effect - Simplified for test stability */
+		.scenario-card:hover {
+			transform: translateY(-8px) scale(1.01);
+			box-shadow:
+				0 24px 80px rgba(31, 38, 135, 0.15),
+				0 8px 24px rgba(0, 0, 0, 0.06);
+		}
+
+		.scenario-card:hover::before {
+			background: linear-gradient(135deg, rgba(255, 255, 255, 0.7) 0%, transparent 100%);
+		}
+
+		.scenario-card:nth-child(1):hover {
+			border-color: rgba(99, 102, 241, 0.4);
+		}
+
+		.scenario-card:nth-child(2):hover {
+			border-color: rgba(236, 72, 153, 0.4);
+		}
+
+		.scenario-card:nth-child(3):hover {
+			border-color: rgba(139, 92, 246, 0.4);
+		}
+
+		.scenario-card>* {
+			position: relative;
+			z-index: 1;
+		}
+
+		.scenario-badge {
+			align-self: flex-start;
+			padding: 0.5rem 1.25rem;
+			border-radius: 1.25rem;
+			font-size: 0.7rem;
+			font-weight: 800;
+			text-transform: uppercase;
+			letter-spacing: 0.08em;
+			box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+		}
+
+		.scenario-card:nth-child(1) .scenario-badge {
+			background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(99, 102, 241, 0.05));
+			color: var(--accent-primary);
+			border: 1px solid rgba(99, 102, 241, 0.2);
+		}
+
+		.scenario-card:nth-child(2) .scenario-badge {
+			background: linear-gradient(135deg, rgba(236, 72, 153, 0.15), rgba(236, 72, 153, 0.05));
+			color: var(--accent-tertiary);
+			border: 1px solid rgba(236, 72, 153, 0.2);
+		}
+
+		.scenario-card:nth-child(3) .scenario-badge {
+			background: linear-gradient(135deg, rgba(139, 92, 246, 0.15), rgba(139, 92, 246, 0.05));
+			color: var(--accent-secondary);
+			border: 1px solid rgba(139, 92, 246, 0.2);
+		}
+
+		h2 {
+			font-size: 2rem;
+			font-weight: 900;
+			letter-spacing: -0.02em;
+			line-height: 1.2;
+		}
+
+		p {
+			color: var(--text-muted);
+			line-height: 1.7;
+			font-size: 0.95rem;
+			font-weight: 500;
+		}
+
+		.action-area {
+			margin-top: auto;
+			min-height: 60px;
+			display: flex;
+			align-items: center;
+		}
+
+		/* Modern Premium Button */
+		.btn-modern {
+			background: linear-gradient(135deg, var(--text-main), #1e293b);
+			color: white;
+			border: none;
+			padding: 1rem 2rem;
+			border-radius: 1.25rem;
+			font-family: inherit;
+			font-weight: 800;
+			font-size: 0.9rem;
+			cursor: pointer;
+			transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+			box-shadow:
+				0 8px 24px rgba(15, 23, 42, 0.15),
+				0 2px 6px rgba(0, 0, 0, 0.05);
+			letter-spacing: 0.02em;
+			text-transform: uppercase;
+			position: relative;
+			overflow: hidden;
+		}
+
+		.btn-modern::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), transparent);
+			opacity: 0;
+			transition: opacity 0.3s ease;
+		}
+
+		.btn-modern:hover::before {
+			opacity: 1;
+		}
+
+		.btn-modern:hover {
+			transform: scale(1.05) translateY(-2px);
+			box-shadow:
+				0 16px 48px rgba(15, 23, 42, 0.25),
+				0 4px 12px rgba(0, 0, 0, 0.1);
+		}
+
+		.btn-modern:active {
+			transform: scale(0.98) translateY(0);
+		}
+
+		@keyframes slideIn {
+			from {
+				opacity: 0;
+				transform: translateY(20px);
+			}
+
+			to {
+				opacity: 1;
+				transform: translateY(0);
+			}
+		}
+
+		.btn-animate {
+			animation: slideIn 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+		}
+
+		/* Scenario specific button colors */
+		.scenario-card:nth-child(1) .btn-modern {
+			background: linear-gradient(135deg, var(--accent-primary), #4f46e5);
+		}
+
+		.scenario-card:nth-child(2) .btn-modern {
+			background: linear-gradient(135deg, var(--accent-tertiary), #db2777);
+		}
+
+		.scenario-card:nth-child(3) .btn-modern {
+			background: linear-gradient(135deg, var(--accent-secondary), #7c3aed);
+		}
+
+		/* Icon decorations */
+		.scenario-icon {
+			width: 4rem;
+			height: 4rem;
+			border-radius: 1.5rem;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			font-size: 2rem;
+			margin-bottom: 1rem;
+		}
+
+		.scenario-card:nth-child(1) .scenario-icon {
+			background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(99, 102, 241, 0.05));
+		}
+
+		.scenario-card:nth-child(2) .scenario-icon {
+			background: linear-gradient(135deg, rgba(236, 72, 153, 0.1), rgba(236, 72, 153, 0.05));
+		}
+
+		.scenario-card:nth-child(3) .scenario-icon {
+			background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(139, 92, 246, 0.05));
+		}
+
+		/* Responsive */
+		@media (max-width: 1024px) {
+			.scenario-card {
+				grid-column: span 6;
+			}
+		}
+
+		@media (max-width: 768px) {
+			.scenario-card {
+				grid-column: span 12;
+			}
+
+			h1 {
+				font-size: 3rem;
+			}
+
+			h2 {
+				font-size: 1.5rem;
+			}
+
+			body {
+				padding: 2rem 1rem;
+			}
+		}
+	</style>
+</head>
+
+<body>
+	<header>
+		<h1>Flaky Test Lab</h1>
+		<p class="subtitle">A specialized simulation environment for testing auto-healing algorithms. Every scenario
+			below is engineered to challenge traditional automation scripts.</p>
+	</header>
+
+	<div class="scenarios-grid">
+		<!-- Scenario 1: Dynamic ID -->
+		<div class="scenario-card">
+			<div class="scenario-badge">Locator Failure</div>
+			<div class="scenario-icon">🎯</div>
+			<h2>Dynamic Identities</h2>
+			<p>IDs change on every refresh. This scenario tests the healer's ability to find elements via pattern
+				recognition and adaptive selectors.</p>
+			<!--
+			  Notes (inline):
+			  - `{{ dynamic_id }}` is generated in `dummy_app/server.py` using: `submit-btn-{random}`.
+			  - On each page load the id will be different. This is used to validate the TextMatchingStrategy
+			    which strips digits and searches for candidates that contain the same base token.
+			  - To simulate: reload the page and observe different `#submit-btn-XXXX` values in DevTools.
+			-->
+			<div class="action-area">
+				<button id="{{ dynamic_id }}" class="btn-modern">Execute Action</button>
+			</div>
+		</div>
+
+		<!-- Scenario 2: Delayed Element -->
+		<div class="scenario-card">
+			<div class="scenario-badge">Timing Error</div>
+			<div class="scenario-icon">⏱️</div>
+			<h2>Late Arrival</h2>
+			<p>Components materialize after a set delay. This validates predictive waiting and self-healing retry loops.
+			</p>
+			<!--
+			  Notes (inline):
+			  - The delayed element is appended to `#delayed-container` after 2000ms via the script at the bottom of the page.
+			  - Healers should either use retry/wait logic or detect the element when it becomes present in the DOM.
+			-->
+			<div class="action-area" id="delayed-container">
+			</div>
+		</div>
+
+		<!-- Scenario 3: Stale Element -->
+		<div class="scenario-card">
+			<div class="scenario-badge">DOM Mutation</div>
+			<div class="scenario-icon">👻</div>
+			<h2>The Phantom Clone</h2>
+			<p>Elements are hot-swapped mid-test, severing existing DOM references. Use this to verify reference-aware
+				healing.</p>
+			<!-- Action area for stale element scenario. Tests may capture a reference to this button early in the flow. -->
+			<div class="action-area">
+				<button id="stale-btn" class="btn-modern">Capture Reference</button>
+			</div>
+		</div>
+	</div>
+
+	<script>
+		// Scenario 2: Delayed Load
+		setTimeout(() => {
+			const btn = document.createElement('button');
+			btn.id = 'delayed-btn';
+			btn.className = 'btn-modern btn-animate';
+			btn.innerText = 'Async Completion';
+			document.getElementById('delayed-container').appendChild(btn);
+		}, 2000);
+
+		// Scenario 3: Stale Element (DOM Replacement)
+		setTimeout(() => {
+			const oldBtn = document.getElementById('stale-btn');
+			if (oldBtn) {
+				// Replace the node with a clone to simulate a hot-swap which invalidates any existing DOM references
+				const newBtn = oldBtn.cloneNode(true);
+				newBtn.innerText = 'Reference Lost (Clone)';
+				oldBtn.parentNode.replaceChild(newBtn, oldBtn);
+			}
+		}, 800);
+	</script>
+</body>
+
+</html>
